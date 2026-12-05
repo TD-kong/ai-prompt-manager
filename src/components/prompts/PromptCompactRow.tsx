@@ -1,0 +1,6 @@
+import { Copy,Heart,Trash2 } from 'lucide-react';
+import type { Prompt } from '../../types/prompt';
+import { extractVariables } from '../../utils/variableParser';
+export default function PromptCompactRow({prompt,onOpen,onEdit,onFavorite,onDelete}:{prompt:Prompt;onOpen:()=>void;onEdit:()=>void;onFavorite:()=>void;onDelete:()=>void}){
+ return <div className="flex items-center gap-2 border-b border-slate-200 px-2 py-2 dark:border-slate-800"><button onClick={onOpen} className="min-w-0 flex-1 text-left"><div className="truncate font-medium">{prompt.title}</div><div className="text-xs text-slate-500">{prompt.category} ・ 変数{extractVariables(prompt.content,prompt.system_prompt).length}個 ・ 使用{prompt.use_count}回</div></button><button onClick={onFavorite} aria-label="お気に入り切替" className="grid min-h-11 min-w-11 place-items-center text-amber-500"><Heart size={17} fill={prompt.is_favorite?'currentColor':'none'}/></button><button onClick={onOpen} aria-label="プロンプトを実行" className="grid min-h-11 min-w-11 place-items-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"><Copy size={17}/></button><button onClick={onEdit} className="min-h-11 px-2 text-xs text-slate-500">編集</button><button onClick={onDelete} aria-label="削除" className="grid min-h-11 min-w-10 place-items-center text-rose-500"><Trash2 size={16}/></button></div>;
+}

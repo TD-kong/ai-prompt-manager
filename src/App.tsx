@@ -1,0 +1,46 @@
+import { useCallback,useEffect,useMemo,useState } from 'react';
+import { Plus,Settings } from 'lucide-react';
+import type { FilterState,Prompt,PromptDraft,SyncStatus } from './types/prompt';
+import { useAuth } from './hooks/useAuth';
+import { usePrompts } from './hooks/usePrompts';
+import { useTheme } from './hooks/useTheme';
+import { useToast } from './hooks/useToast';
+import { safeGet,safeSet } from './utils/storageSafe';
+import { samplePrompts } from './utils/samplePrompts';
+import { replaceLocal } from './services/promptService';
+import Header from './components/layout/Header';
+import BottomNavBar from './components/layout/BottomNavBar';
+import SearchFilterBar from './components/prompts/SearchFilterBar';
+import PromptList from './components/prompts/PromptList';
+import PromptEditorModal from './components/modals/PromptEditorModal';
+import PromptExecuteSheet from './components/modals/PromptExecuteSheet';
+import AuthModal from './components/modals/AuthModal';
+import DataSettingsModal from './components/modals/DataSettingsModal';
+import TutorialModal from './components/modals/TutorialModal';
+import ConfirmDialog from './components/common/ConfirmDialog';
+import OfflineBanner from './components/common/OfflineBanner';
+import ToastContainer from './components/common/ToastContainer';
+import { supabase } from './lib/supabaseClient';
+import { useCrossTabSync } from './hooks/useCrossTabSync';
+
+const initialFilter:FilterState={query:'',favoritesOnly:false,category:'',tags:[],tagMode:'and',sort:'updated',view:safeGet<'cards'|'compact'>('view','cards')};
+export default function App(){
+ const auth=useAuth(),{prompts,loading,error,refresh,save,remove,favorite,used,setPrompts}=usePrompts(auth.user?.id);
+ const {theme,setTheme}=useTheme(),{toasts,show,dismiss}=useToast();
+ const [filter,setFilter]=useState<FilterState>(initialFilter),[editor,setEditor]=useState<Prompt|null|undefined>(undefined),[active,setActive]=useState<Prompt|null>(null),[authOpen,setAuthOpen]=useState(false),[settings,setSettings]=useState(false),[tutorial,setTutorial]=useState(false),[deleteTarget,setDeleteTarget]=useState<Prompt|null>(null),[online,setOnline]=useState(navigator.onLine),[status,setStatus]=useState<SyncStatus>(supabase?'syncing':'local'),[editingConflict,setEditingConflict]=useState(false);
+ const editing=editor!==undefined;
+ const onCrossChange=useCallback(()=>{void refresh();},[refresh]),onConflict=useCallback(()=>setEditingConflict(true),[]);
+ useCrossTabSync(onCrossChange,editing,onConflict);
+ useEffect(()=>{safeSet('view',filter.view);},[filter.view]);
+ useEffect(()=>{const fn=()=>setOnline(navigator.onLine);window.addEventListener('online',fn);window.addEventListener('offline',fn);return()=>{window.removeEventListener('online',fn);window.removeEventListener('offline',fn);};},[]);
+ useEffect(()=>{if(!supabase)setStatus('local');else if(!online)setStatus('offline');else if(!loading)setStatus(error?'error':'synced');},[loading,error,online]);
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='/'&&!editing&&!active){e.preventDefault();document.getElementById('prompt-search')?.focus();}if(e.key==='Escape'){setActive(null);setAuthOpen(false);setSettings(false);setTutorial(false);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[editing,active]);
+ const categories=useMemo(()=>[...new Set(prompts.map(p=>p.category))].sort(),[prompts]),tags=useMemo(()=>[...new Set(prompts.flatMap(p=>p.tags))].sort(),[prompts]);
+ const sync=async()=>{setStatus('syncing');await refresh();setStatus(error?'error':supabase?'synced':'local');if(!error)show('データを更新しました','success');};
+ const saveItem=async(d:PromptDraft)=>{try{await save(d);show('保存しました','success');}catch(e){show(e instanceof Error?e.message:'保存に失敗しました','error');throw e;}};
+ const openEdit=(p:Prompt|null)=>{setActive(null);setEditor(p);};
+ const copy=async(text:string)=>{try{await navigator.clipboard.writeText(text);if(active)await used(active.id);show('クリップボードにコピーしました','success');setActive(null);}catch{show('コピーできませんでした。ブラウザの権限を確認してください。','error');}};
+ const addSamples=()=>{const merged=[...samplePrompts.filter(s=>!prompts.some(p=>p.id===s.id)),...prompts];setPrompts(merged);void replaceLocal(merged);show('サンプルプロンプトを追加しました','success');};
+ const importData=async(incoming:Prompt[],replace:boolean)=>{let result=incoming;if(!replace){const map=new Map(prompts.map(p=>[p.id,p]));incoming.forEach(p=>{const old=map.get(p.id);if(!old||p.updated_at>old.updated_at)map.set(p.id,p);});result=[...map.values()];}setPrompts(result);await replaceLocal(result);show(`${incoming.length}件を取り込みました`,'success');};
+ return <div className="min-h-[100dvh] overflow-x-hidden pb-24 md:pb-8"><Header theme={theme} setTheme={setTheme} status={status} onSync={()=>void sync()} onTutorial={()=>setTutorial(true)} onAccount={()=>setAuthOpen(true)}/><OfflineBanner local={!supabase} online={online}/><main className="mx-auto max-w-5xl px-4 py-5"><div className="mb-5 flex items-end justify-between gap-3"><div><h1 className="text-2xl font-bold tracking-tight">プロンプトライブラリ</h1><p className="mt-1 text-sm text-slate-500">よく使う指示文を、すぐに使える形で保存。</p></div><div className="hidden gap-2 md:flex"><button onClick={()=>setSettings(true)} className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700"><Settings size={17}/>データ管理</button><button onClick={()=>openEdit(null)} className="flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white"><Plus size={18}/>新規作成</button></div></div><div className="mb-4"><SearchFilterBar filter={filter} setFilter={setFilter} categories={categories} tags={tags}/></div>{editingConflict&&<div className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">他のタブでデータが更新されました。編集中の内容は保護されています。<button onClick={()=>{setEditingConflict(false);void refresh();}} className="ml-2 underline">確認</button></div>}{error&&<div className="mb-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-200">{error} <button onClick={()=>void refresh()} className="underline">再試行</button></div>}{loading?<div className="py-16 text-center text-sm text-slate-500">読み込み中…</div>:<PromptList prompts={prompts} filter={filter} onOpen={setActive} onEdit={openEdit} onFavorite={p=>void favorite(p.id,!p.is_favorite).catch(()=>show('お気に入りの更新に失敗しました','error'))} onDelete={setDeleteTarget} onSamples={addSamples}/>}</main><BottomNavBar onAdd={()=>openEdit(null)} onSearch={()=>document.getElementById('prompt-search')?.focus()} onFavorites={()=>setFilter(x=>({...x,favoritesOnly:!x.favoritesOnly}))}/>{editing&&<PromptEditorModal key={editor?.id||'new'} prompt={editor??null} onClose={()=>setEditor(undefined)} onSave={saveItem}/ >}{active&&<PromptExecuteSheet prompt={active} onClose={()=>setActive(null)} onEdit={()=>openEdit(active)} onCopy={copy}/ >}{authOpen&&<AuthModal local={!supabase} email={auth.user?.email} onClose={()=>setAuthOpen(false)} onSignIn={auth.signIn} onSignUp={auth.signUp} onSignOut={auth.signOut}/ >}{settings&&<DataSettingsModal prompts={prompts} onClose={()=>setSettings(false)} onImport={(p,r)=>void importData(p,r)}/ >}{tutorial&&<TutorialModal onClose={()=>setTutorial(false)}/ >}{deleteTarget&&<ConfirmDialog title="削除しますか？" message={`「${deleteTarget.title}」を削除します。この操作は取り消せません。`} onCancel={()=>setDeleteTarget(null)} onConfirm={()=>{void remove(deleteTarget.id).then(()=>show('削除しました','success')).catch(()=>show('削除に失敗しました','error'));setDeleteTarget(null);}}/>}<div className="fixed bottom-20 right-4 z-20 md:hidden"><button onClick={()=>setSettings(true)} aria-label="データ管理" className="grid min-h-11 min-w-11 place-items-center rounded-full border bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"><Settings size={18}/></button></div><ToastContainer toasts={toasts} dismiss={dismiss}/></div>;
+}

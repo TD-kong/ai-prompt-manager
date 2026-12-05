@@ -1,0 +1,4 @@
+import { Heart,Plus,Search } from 'lucide-react';
+export default function BottomNavBar({onAdd,onSearch,onFavorites}:{onAdd:()=>void;onSearch:()=>void;onFavorites:()=>void}){
+ return <nav className="safe-bottom fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 px-3 pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95 md:hidden"><div className="mx-auto flex max-w-lg items-center justify-around"><button onClick={onSearch} className="flex min-h-12 flex-1 flex-col items-center justify-center gap-1 text-xs"><Search size={19}/>検索</button><button onClick={onAdd} className="mx-3 flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 text-sm font-semibold text-white"><Plus size={19}/>新規作成</button><button onClick={onFavorites} className="flex min-h-12 flex-1 flex-col items-center justify-center gap-1 text-xs"><Heart size={19}/>お気に入り</button></div></nav>;
+}
